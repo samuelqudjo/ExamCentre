@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quiz Selection</title>
+  <style>
+    :root { color-scheme:dark; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#0b1220; color:#e8ecf1; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; }
+    .wrap { max-width:900px; margin:0 auto; padding:24px; }
+    .card { background:#111a2d; border:1px solid #1f2a44; border-radius:16px; padding:24px; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+    h1 { margin:0 0 12px; font-size:26px; }
+    p { line-height:1.55; }
+    .note { color:#c5cede; }
+    .warn { background:#2a1a1a; border:1px solid #6b2a2a; padding:12px; border-radius:12px; margin:18px 0; line-height:1.5; }
+    label { display:block; margin:18px 0 8px; font-weight:600; }
+    input, select { width:100%; padding:12px; border-radius:10px; border:1px solid #334366; background:#0f172a; color:#e8ecf1; font:inherit; }
+    .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:18px; }
+    button { padding:12px 16px; border:0; border-radius:12px; background:#3b82f6; color:white; font-weight:700; cursor:pointer; font-size:16px; }
+    button:hover:not(:disabled) { background:#2563eb; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .fine { font-size:13px; opacity:.85; }
+    .status { min-height:1.5em; color:#fbbf24; font-size:14px; }
+    .hidden { display:none !important; }
+    iframe { display:block; width:100%; height:75vh; border:0; background:#fff; border-radius:8px; }
+    .overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.88); color:#fff; z-index:9999; text-align:center; padding:24px; }
+    .overlay.show { display:flex; }
+    .overlay-card { max-width:560px; padding:24px; border-radius:16px; background:#111a2d; border:1px solid #334366; }
+    @media (max-width:600px) { .wrap { padding:14px; } .card { padding:18px; } }
+  </style>
+  <script>
+    // Add each Microsoft Forms quiz here. Keep 10 entries (or add more).
+    // Paste each quiz's responder link into its url field and change its name as needed.
+    const QUIZZES = [
+      { name: "Aba Temple Gardener", url: "https://forms.office.com/Pages/ResponsePage.aspx?id=s-7mYddfqkquPGHo3rCbebdvsmz8y_VMkCAeEiT0GeZURFZTSlY1TFhFNlY5RTdENUhZU1BJOExEMi4u"},
+      { name: "TSR Technical Assessment", url: "https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=s-7mYddfqkquPGHo3rCbeTyQPxgnT5RDsLGssAGmMt9UQzU1T0E2NjFXWEk5MjRJWTVSS0FNNlVXVC4u"},
+      { name: "Test 3", url: "" },
+      { name: "Test 4", url: "" },
+      { name: "Test 5", url: "" },
+      { name: "Test 6", url: "" },
+      { name: "Test 7", url: "" },
+      { name: "Test 8", url: "" },
+      { name: "Test 9", url: "" },
+      { name: "Test 10", url: "" }
+    ];
+
+    let quizStarted = false;
+
+    function isConfigured(quiz) {
+      try {
+        const url = new URL((quiz.url || "").trim());
+        return url.protocol === "https:" && (url.hostname === "forms.office.com" || url.hostname.endsWith(".forms.office.com"));
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function populateQuizChoices() {
+      const select = document.getElementById("quizChoice");
+      QUIZZES.forEach((quiz, index) => {
+        const option = document.createElement("option");
+        option.value = String(index);
+        option.textContent = isConfigured(quiz) ? quiz.name : `${quiz.name} — not configured`;
+        option.disabled = !isConfigured(quiz);
+        select.appendChild(option);
+      });
+      updateStartButton();
+    }
+
+    function updateStartButton() {
+      const email = document.getElementById("email").value.trim();
+      const rawChoice = document.getElementById("quizChoice").value;
+      const index = rawChoice === "" ? -1 : Number(rawChoice);
+      const chosen = QUIZZES[index];
+      const validEmail = document.getElementById("email").checkValidity() && email.length > 0;
+      const configured = chosen && isConfigured(chosen);
+      document.getElementById("startBtn").disabled = !(validEmail && configured);
+      document.getElementById("status").textContent = chosen && !configured
+        ? "This test is not set up yet. Add its Microsoft Forms responder link in the QUIZZES list."
+        : "";
+    }
+
+    function requestFullscreen() {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+    }
+
+    function startQuiz() {
+      const rawChoice = document.getElementById("quizChoice").value;
+      const index = rawChoice === "" ? -1 : Number(rawChoice);
+      const chosen = QUIZZES[index];
+      if (!chosen || !isConfigured(chosen)) return;
+
+      const email = document.getElementById("email").value.trim();
+      sessionStorage.setItem("quiz_email", email);
+      sessionStorage.setItem("quiz_name", chosen.name);
+      quizStarted = true;
+
+      document.getElementById("quizTitle").textContent = chosen.name;
+      document.getElementById("quizFrame").src = chosen.url.trim();
+      document.getElementById("gate").classList.add("hidden");
+      document.getElementById("quiz").classList.remove("hidden");
+      requestFullscreen();
+      window.focus();
+
+      window.onbeforeunload = (event) => {
+        event.preventDefault();
+        event.returnValue = "Are you sure you want to leave the quiz?";
+      };
+    }
+
+    document.addEventListener("DOMContentLoaded", populateQuizChoices);
+
+    // These browser-level notices begin only after the selected quiz starts.
+    document.addEventListener("contextmenu", (event) => {
+      if (quizStarted) event.preventDefault();
+    });
+    ["copy", "paste", "cut"].forEach((type) => document.addEventListener(type, (event) => {
+      if (quizStarted) event.preventDefault();
+    }));
+
+    document.addEventListener("visibilitychange", () => {
+      if (!quizStarted) return;
+      document.getElementById("switchOverlay").classList.toggle("show", document.hidden);
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      if (!quizStarted) return;
+      document.getElementById("switchOverlay").classList.toggle("show", !document.fullscreenElement);
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (!quizStarted) return;
+      if ((event.ctrlKey || event.metaKey) && ["p", "s", "u", "o", "n", "t"].includes(event.key.toLowerCase())) event.preventDefault();
+      if (event.key === "F12") event.preventDefault();
+      if (event.key === "Escape") {
+        document.getElementById("switchOverlay").classList.add("show");
+      }
+    });
+  </script>
+</head>
+<body>
+  <div id="switchOverlay" class="overlay" aria-live="polite">
+    <div class="overlay-card">
+      <h2>Quiz paused</h2>
+      <p>Return to the quiz window. If fullscreen ended, use the button below to resume.</p>
+      <button type="button" onclick="requestFullscreen()">Re-enter Fullscreen</button>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <section id="gate" class="card">
+      <h1>Choose Your Test</h1>
+      <p class="note">Select your preferred test and enter your email before starting. The quiz screen and fullscreen mode begin only after you press Start.</p>
+      <label for="quizChoice">Available tests</label>
+      <select id="quizChoice" onchange="updateStartButton()">
+        <option value="" disabled selected>Select a test</option>
+      </select>
+      <label for="email">Your email</label>
+      <input id="email" type="email" placeholder="you@domain.com" autocomplete="email" oninput="updateStartButton()" required />
+      <div id="status" class="status" role="status"></div>
+      <div class="warn">
+        <strong>Before starting:</strong> The quiz will open in fullscreen when your browser allows it. Leaving the page or exiting fullscreen may show a pause notice. Browser settings can limit these controls.
+      </div>
+      <div class="row">
+        <button id="startBtn" type="button" disabled onclick="startQuiz()">Start Selected Test</button>
+      </div>
+      <p class="fine">You can change your selection any time before starting.</p>
+    </section>
+
+    <section id="quiz" class="card hidden">
+      <h1 id="quizTitle">Quiz</h1>
+      <iframe id="quizFrame" src="" title="Microsoft Forms quiz" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </section>
+  </main>
+</body>
+</html>
